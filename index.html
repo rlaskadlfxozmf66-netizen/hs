@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>맞춤법 검사기</title>
+  <meta name="theme-color" content="#0f0f1a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="맞춤법" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+    :root{
+      --bg:#0f0f1a;--surface:#1a1a2e;--card:#16213e;
+      --accent:#4facfe;--accent2:#00f2fe;
+      --text:#e8eaf6;--dim:#7986cb;
+      --ok:#00e676;--bad:#ff5252;--sim:#ffab40;
+      --r:16px;
+    }
+    html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',sans-serif;overscroll-behavior:none}
+    body{display:flex;flex-direction:column;min-height:100dvh}
+
+    /* ── API 키 설정 화면 ── */
+    #setupScreen{
+      position:fixed;inset:0;background:var(--bg);z-index:100;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      padding:32px 24px;overflow-y:auto;
+    }
+    #setupScreen h2{font-size:22px;font-weight:700;margin-bottom:6px;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    #setupScreen .sub{font-size:12px;color:var(--dim);text-align:center;line-height:1.7;margin-bottom:28px}
+    #setupScreen a{color:var(--accent);text-decoration:none}
+    #apiKeyInput{
+      width:100%;background:var(--surface);border:1.5px solid #2a2a4a;border-radius:var(--r);
+      color:var(--text);font-size:14px;font-family:'Noto Sans KR',sans-serif;
+      padding:13px 14px;outline:none;margin-bottom:10px;
+    }
+    #apiKeyInput:focus{border-color:var(--accent)}
+    #saveKeyBtn{
+      width:100%;background:linear-gradient(135deg,var(--accent),var(--accent2));
+      border:none;border-radius:var(--r);color:#0f0f1a;font-size:15px;font-weight:700;
+      font-family:'Noto Sans KR',sans-serif;padding:14px;cursor:pointer;
+    }
+    #keyError{color:var(--bad);font-size:11px;margin-bottom:8px;text-align:center;min-height:16px}
+    .setup-note{
+      margin-top:22px;background:rgba(79,172,254,0.07);border:1px solid rgba(79,172,254,0.2);
+      border-radius:12px;padding:16px;font-size:12px;color:var(--dim);line-height:1.9;width:100%;
+    }
+    .setup-note strong{color:var(--accent)}
+
+    /* ── 메인 앱 ── */
+    #app{display:flex;flex-direction:column;height:100dvh}
+
+    header{
+      padding:16px 20px 10px;text-align:center;background:var(--bg);
+      position:sticky;top:0;z-index:10;border-bottom:1px solid rgba(255,255,255,0.04);
+      position:relative;
+    }
+    header h1{font-size:17px;font-weight:700;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    header p{font-size:11px;color:var(--dim);margin-top:2px}
+    #resetKeyBtn{
+      position:absolute;right:14px;top:50%;transform:translateY(-50%);
+      background:none;border:1px solid #2a2a4a;border-radius:8px;
+      color:var(--dim);font-size:10px;padding:5px 9px;cursor:pointer;
+    }
+
+    .input-area{padding:12px 16px 8px;background:var(--bg)}
+    .input-wrap{
+      display:flex;align-items:center;gap:8px;
+      background:var(--surface);border-radius:var(--r);
+      border:1.5px solid #2a2a4a;padding:10px 14px;transition:border-color .2s;
+    }
+    .input-wrap:focus-within{border-color:var(--accent)}
+    #wordInput{
+      flex:1;background:none;border:none;outline:none;
+      font-size:17px;font-family:'Noto Sans KR',sans-serif;color:var(--text);
+    }
+    #wordInput::placeholder{color:var(--dim);font-size:14px}
+    #clearBtn{background:none;border:none;color:var(--dim);font-size:16px;cursor:pointer;display:none;padding:2px 6px}
+    #searchBtn{
+      margin-top:10px;width:100%;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      border:none;border-radius:12px;color:#0f0f1a;
+      font-size:14px;font-weight:700;font-family:'Noto Sans KR',sans-serif;
+      padding:12px;cursor:pointer;transition:opacity .2s;
+    }
+    #searchBtn:active{opacity:.8}
+    #searchBtn:disabled{opacity:.5;cursor:not-allowed}
+    .hint{font-size:11px;color:var(--dim);padding:6px 4px 0;text-align:center}
+
+    .results{flex:1;padding:10px 16px 32px;overflow-y:auto}
+    .empty-state{text-align:center;padding:60px 20px;color:var(--dim)}
+    .empty-state .icon{font-size:48px;margin-bottom:12px}
+    .empty-state p{font-size:13px;line-height:1.7}
+
+    .loading{text-align:center;padding:48px 20px;color:var(--dim)}
+    .dots{display:inline-flex;gap:6px;margin-top:14px}
+    .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:bounce 1s infinite}
+    .dot:nth-child(2){animation-delay:.15s}
+    .dot:nth-child(3){animation-delay:.3s}
+    @keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-8px);opacity:1}}
+
+    .word-card{background:var(--card);border-radius:var(--r);padding:18px;margin-bottom:12px;border:1px solid #1e2a4a;animation:fadeIn .3s ease}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .word-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+    .word-main{font-size:22px;font-weight:700;letter-spacing:-.5px}
+    .badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px}
+    .ok{background:rgba(0,230,118,.15);color:var(--ok)}
+    .bad{background:rgba(255,82,82,.15);color:var(--bad)}
+    .sim{background:rgba(255,171,64,.15);color:var(--sim)}
+    .none{background:rgba(121,134,203,.15);color:var(--dim)}
+    .correct-form{font-size:13px;color:var(--dim);margin-bottom:10px}
+    .correct-form strong{color:var(--ok);font-size:16px}
+    .meaning{font-size:13px;color:#b0bec5;line-height:1.7;padding:10px 12px;background:rgba(255,255,255,.03);border-radius:10px;margin-bottom:8px;border-left:3px solid var(--accent)}
+    .meaning.warn{border-color:var(--bad);color:#90a4ae}
+    .example{font-size:12px;color:var(--dim);line-height:1.6;padding:8px 12px;border-radius:8px;background:rgba(79,172,254,.05)}
+    .example::before{content:'예시  ';color:var(--accent);font-weight:600}
+    .sec-title{font-size:11px;color:var(--dim);font-weight:500;letter-spacing:1px;margin:16px 0 10px;padding-left:4px}
+    .error-msg{text-align:center;padding:30px;color:var(--bad);font-size:13px;line-height:1.9}
+    .error-msg small{color:var(--dim)}
+  </style>
+</head>
+<body>
+
+<!-- ① API 키 설정 화면 -->
+<div id="setupScreen">
+  <h2>✏️ 맞춤법 검사기</h2>
+  <p class="sub">처음 한 번만 API 키를 입력하면<br>이후엔 바로 사용할 수 있어요.</p>
+  <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." />
+  <div id="keyError"></div>
+  <button id="saveKeyBtn" onclick="saveKey()">저장하고 시작하기</button>
+  <div class="setup-note">
+    <strong>🔑 API 키 발급 방법</strong><br>
+    1. <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> 접속<br>
+    2. 회원가입 후 로그인<br>
+    3. 좌측 메뉴 <strong>API Keys → Create Key</strong><br>
+    4. 생성된 키(sk-ant-...)를 위에 붙여넣기<br><br>
+    <strong>💰 요금 안내</strong><br>
+    가입 시 $5 무료 크레딧 제공<br>
+    검사 1회 ≈ $0.001 미만 (매우 저렴)<br><br>
+    <strong>🔒 보안</strong><br>
+    키는 이 기기 브라우저에만 저장돼요.<br>다른 곳으로 전송되지 않아요.
+  </div>
+</div>
+
+<!-- ② 메인 앱 -->
+<div id="app" style="display:none">
+  <header>
+    <h1>✏️ 맞춤법 검사기</h1>
+    <p>단어를 입력하면 올바른 표기와 뜻을 알려드려요</p>
+    <button id="resetKeyBtn" onclick="resetKey()">키 변경</button>
+  </header>
+  <div class="input-area">
+    <div class="input-wrap">
+      <input type="text" id="wordInput" placeholder="예: 배게 / 제재 재제" autocomplete="off" autocorrect="off" spellcheck="false" />
+      <button id="clearBtn" onclick="clearInput()">✕</button>
+    </div>
+    <button id="searchBtn" onclick="checkSpelling()">검사하기 →</button>
+    <p class="hint">두 단어 비교: 띄어쓰기로 구분 (예: 제재 재제)</p>
+  </div>
+  <div class="results" id="results">
+    <div class="empty-state">
+      <div class="icon">📝</div>
+      <p>헷갈리는 단어를 입력해보세요.<br>올바른 맞춤법과 뜻을 알려드려요.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── 상태 ──────────────────────────────
+let API_KEY = '';
+
+function $(id){ return document.getElementById(id); }
+
+// ─── 초기화 ────────────────────────────
+window.addEventListener('DOMContentLoaded', function() {
+  var saved = localStorage.getItem('anthropic_key');
+  if (saved) { API_KEY = saved; showApp(); }
+
+  $('wordInput').addEventListener('input', function() {
+    $('clearBtn').style.display = this.value ? 'block' : 'none';
+  });
+  $('wordInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') checkSpelling();
+  });
+  $('apiKeyInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') saveKey();
+  });
+});
+
+// ─── 키 관리 ───────────────────────────
+function saveKey() {
+  var val = $('apiKeyInput').value.trim();
+  if (!val.startsWith('sk-ant-')) {
+    $('keyError').textContent = '키 형식이 올바르지 않아요. sk-ant-로 시작해야 해요.';
+    return;
+  }
+  $('keyError').textContent = '';
+  API_KEY = val;
+  localStorage.setItem('anthropic_key', val);
+  showApp();
+}
+
+function resetKey() {
+  if (!confirm('API 키를 초기화할까요?')) return;
+  localStorage.removeItem('anthropic_key');
+  API_KEY = '';
+  $('app').style.display = 'none';
+  $('setupScreen').style.display = 'flex';
+  $('apiKeyInput').value = '';
+}
+
+function showApp() {
+  $('setupScreen').style.display = 'none';
+  $('app').style.display = 'flex';
+  setTimeout(function(){ $('wordInput').focus(); }, 100);
+}
+
+// ─── 입력 초기화 ───────────────────────
+function clearInput() {
+  $('wordInput').value = '';
+  $('clearBtn').style.display = 'none';
+  $('wordInput').focus();
+  $('results').innerHTML = '<div class="empty-state"><div class="icon">📝</div><p>헷갈리는 단어를 입력해보세요.<br>올바른 맞춤법과 뜻을 알려드려요.</p></div>';
+}
+
+// ─── 맞춤법 검사 ───────────────────────
+async function checkSpelling() {
+  var raw = $('wordInput').value.trim();
+  if (!raw) return;
+
+  $('searchBtn').disabled = true;
+  $('results').innerHTML = '<div class="loading"><p style="font-size:13px">확인 중...</p><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div>';
+
+  var words = raw.split(/\s+/).filter(Boolean);
+  var isMulti = words.length >= 2;
+  var prompt = isMulti ? buildMultiPrompt(words) : buildSinglePrompt(words[0]);
+
+  try {
+    var res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': API_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 800,
+        system: '한국어 맞춤법 전문가입니다. 반드시 순수 JSON만 응답하세요. 코드블록(```) 없이 JSON만.',
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    if (res.status === 401) {
+      $('results').innerHTML = '<div class="error-msg">🔑 API 키가 올바르지 않아요.<br><small>우측 상단 "키 변경"을 눌러 다시 입력해주세요.</small></div>';
+      $('searchBtn').disabled = false; return;
+    }
+    if (!res.ok) {
+      $('results').innerHTML = '<div class="error-msg">⚠️ API 오류 (' + res.status + ')<br><small>잠시 후 다시 시도해주세요.</small></div>';
+      $('searchBtn').disabled = false; return;
+    }
+
+    var data = await res.json();
+    var text = (data.content || []).map(function(b){ return b.text || ''; }).join('');
+    var parsed;
+    try {
+      parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+    } catch(e) {
+      $('results').innerHTML = '<div class="error-msg">⚠️ 응답 파싱 오류<br><small>다시 시도해주세요.</small></div>';
+      $('searchBtn').disabled = false; return;
+    }
+    renderResults(parsed, isMulti);
+
+  } catch(e) {
+    var msg = e.message || '';
+    if (msg.indexOf('Failed to fetch') >= 0 || msg.indexOf('NetworkError') >= 0) {
+      $('results').innerHTML = '<div class="error-msg">🌐 네트워크 오류<br><small>인터넷 연결을 확인하고 다시 시도해주세요.</small></div>';
+    } else {
+      $('results').innerHTML = '<div class="error-msg">⚠️ 오류가 발생했어요<br><small>' + esc(msg) + '</small></div>';
+    }
+  }
+  $('searchBtn').disabled = false;
+}
+
+// ─── 프롬프트 ──────────────────────────
+function buildSinglePrompt(w) {
+  return '단어: "' + w + '"\n아래 JSON 형식으로만 응답:\n{"mode":"single","input":"' + w + '","isCorrect":true,"correctForm":"올바른표기","isRealWord":true,"meaning":"뜻(없으면null)","example":"예시문장(없으면null)","similar":[{"word":"비슷한발음단어","meaning":"뜻"}]}\n\n규칙:\n- isCorrect: 맞춤법이 올바르면 true\n- correctForm: 항상 올바른 표기를 채움\n- isRealWord: 국어사전에 있는 단어면 true\n- similar: 발음 비슷한 실제 한국어 단어 2~4개\n- isRealWord false이면 meaning/example은 null';
+}
+
+function buildMultiPrompt(words) {
+  return '단어 목록: ' + JSON.stringify(words) + '\n아래 JSON 형식으로만 응답:\n{"mode":"multi","words":[{"input":"단어","isCorrect":true,"correctForm":"올바른표기","isRealWord":true,"meaning":"뜻(없으면null)","example":"예시문장(없으면null)"}]}\n\n규칙:\n- 각 단어 독립 분석\n- isRealWord false이면 meaning/example은 null\n- correctForm은 항상 채움';
+}
+
+// ─── 렌더링 ────────────────────────────
+function renderResults(data, isMulti) {
+  var html = '';
+  if (!isMulti && data.mode === 'single') {
+    html += wordCard(data);
+    if (data.similar && data.similar.length) {
+      html += '<p class="sec-title">비슷한 발음의 단어들</p>';
+      data.similar.forEach(function(s) {
+        html += '<div class="word-card"><div class="word-header"><span class="word-main" style="font-size:18px">' + esc(s.word) + '</span><span class="badge sim">유사 발음</span></div><div class="meaning">' + esc(s.meaning) + '</div></div>';
+      });
+    }
+  } else if (isMulti && data.mode === 'multi' && data.words) {
+    html += '<p class="sec-title">단어별 맞춤법 검사</p>';
+    data.words.forEach(function(w) { html += wordCard(w); });
+  }
+  $('results').innerHTML = html || '<div class="error-msg">결과를 표시할 수 없어요.</div>';
+}
+
+function wordCard(d) {
+  var badge = '';
+  if (d.isCorrect && d.isRealWord) badge = '<span class="badge ok">✓ 올바름</span>';
+  else if (!d.isCorrect) badge = '<span class="badge bad">✗ 틀린 표기</span>';
+  else badge = '<span class="badge none">없는 단어</span>';
+
+  var h = '<div class="word-card"><div class="word-header"><span class="word-main">' + esc(d.input) + '</span>' + badge + '</div>';
+  if (!d.isCorrect) h += '<div class="correct-form">올바른 표기: <strong>' + esc(d.correctForm) + '</strong></div>';
+  if (d.isRealWord && d.meaning) h += '<div class="meaning">' + esc(d.meaning) + '</div>';
+  if (d.isRealWord && d.example) h += '<div class="example">' + esc(d.example) + '</div>';
+  if (!d.isRealWord) h += '<div class="meaning warn">사전에 없는 단어예요. 올바른 맞춤법으로 고쳐드렸어요.</div>';
+  return h + '</div>';
+}
+
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
